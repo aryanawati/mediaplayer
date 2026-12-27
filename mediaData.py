@@ -1,5 +1,6 @@
 from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as MediaManager
 from io import BytesIO
+import asyncio
 from PIL import Image
 from winrt.windows.storage.streams import InputStreamOptions
 
@@ -17,9 +18,8 @@ async def getAlbumArt(mediaInfo):
     image = Image.open(BytesIO(imageBytes))
     return image.copy()
 
-
 async def nowPlaying():
-    manager = await getCurrentSession()
+    manager = await MediaManager.request_async()
     current_session = manager.get_current_session()
     if current_session is None:
         print("No compatible media session is active.")
@@ -51,3 +51,15 @@ async def skipPrevious():
     if session is None:
         return False
     return await session.try_skip_previous_async()
+
+async def updateMediaControls():
+    currentMedia = await nowPlaying()
+    if currentMedia == None:
+        currentSongTitle = "No Song Playing"
+        currentArtist = ""
+        currentAlbumArt = r"images\defaultAlbumArt.jpg"
+    else:
+        currentSongTitle = currentMedia.title
+        currentArtist = currentMedia.artist
+        currentAlbumArt = r"images\album_art.png"
+    return currentSongTitle, currentArtist, currentAlbumArt
