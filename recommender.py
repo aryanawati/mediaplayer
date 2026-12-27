@@ -1,15 +1,24 @@
 """Suggest songs similar to a given one using ListenBrainz."""
-import os
 import random
+from pathlib import Path
 
 import requests
 
 API = "https://api.listenbrainz.org/1"
+TOKEN_FILE = Path(__file__).parent / "token.txt"
+
+
+def load_token():
+    return TOKEN_FILE.read_text().strip() if TOKEN_FILE.exists() else ""
+
+
+def save_token(token):
+    TOKEN_FILE.write_text(token.strip())
 
 
 def get(path, **params):
     # Token comes from https://listenbrainz.org/settings/
-    headers = {"Authorization": f"Token {os.environ['LB_TOKEN']}"}
+    headers = {"Authorization": f"Token {load_token()}"}
     response = requests.get(f"{API}/{path}", params=params, headers=headers, timeout=10)
     response.raise_for_status()
     return response.json()
