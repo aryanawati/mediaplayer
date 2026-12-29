@@ -3,6 +3,9 @@ import os
 import queue
 import threading
 from urllib.parse import quote
+from pathlib import Path
+import csv
+import time
 
 import customtkinter as ctk
 from PIL import Image
@@ -22,6 +25,10 @@ ART_SIZE = 272
 loop = asyncio.new_event_loop()
 threading.Thread(target=loop.run_forever, daemon=True).start()
 
+listeningDataPath = Path(r"data\listeningHistory.csv")
+if not listeningDataPath.is_file():
+    with open(listeningDataPath, "w", newline="", encoding="utf-8") as file:
+        csv.writer(file).writerow(["Song Title", "Artist", "Timestamp"])
 
 async def fetch_recommendations(updates, title, artist):
     try:
@@ -77,8 +84,13 @@ class App(ctk.CTk):
                 kind, track, data = self.updates.get()
                 if kind == "track":
                     title, artist = track
+                    print(f"The currently playing song is called: {title} by {artist}")
                     if track != self.track:
                         self.track = track
+                        if title != "No Song Playing":
+                            with open(listeningDataPath, "a", newline="", encoding="utf-8") as file:
+                                csv.writer(file).writerow([title, artist, time.strftime("%Y-%m-%d %H:%M:%S")])
+                        self.updateRecents()
                         self.show_recommendations("Finding songs..." if artist else "")
                     image = Image.open(data)
                     image.load()
@@ -145,6 +157,19 @@ class App(ctk.CTk):
 
         asyncio.run_coroutine_threadsafe(job(), loop)
 
+    def updateRecents(self):
+        with open(listeningDataPath, "r", newline="", encoding="utf-8") as file:
+            rows = [row for row in csv.reader(file) if row][1:]  # skip blanks and header
+
+        for widget in self.recentFrame.winfo_children():
+            widget.destroy()
+
+        for song, artist, played_at in reversed(rows[-4:-1]):  # skip the newest (current) song
+            ctk.CTkButton(self.recentFrame, text=self.shorten(f"{song} - {artist}", 40), anchor="w",
+                          fg_color=BG, hover_color="#2a2638", text_color=MUTED,
+                          command=lambda s=song, a=artist: self.on_recommendation(s, a)).pack(fill="x")
+
+
     def send(self, command):
         asyncio.run_coroutine_threadsafe(command(), loop)
 
@@ -166,12 +191,12 @@ class App(ctk.CTk):
         return ctk.CTkButton(parent, text=symbol, command=command, width=size, height=size,
                              corner_radius=size // 2, fg_color=color, hover_color=hover,
                              font=("Segoe UI Symbol", size // 2 - 4))
-
+    
     def __init__(self):
         super().__init__(fg_color=BG)
 
         self.title("mediamanager")
-        self.geometry("304x580")
+        self.geometry("304x680")
         self.resizable(False, False)
         self.attributes("-topmost", True)  # float above other windows
         self.grid_columnconfigure(0, weight=1)
@@ -203,6 +228,11 @@ class App(ctk.CTk):
         self.heading.grid(row=4, column=0, padx=16, sticky="ew")
         self.recFrame = ctk.CTkFrame(self, fg_color="transparent")
         self.recFrame.grid(row=5, column=0, padx=10, sticky="ew")
+
+        self.recentHeading = ctk.CTkLabel(self, text="Recently Played", text_color=ACCENT, font=("Segoe UI", 13, "bold"), anchor="w")
+        self.recentHeading.grid(row=6, column=0, padx=16, sticky="ew")
+        self.recentFrame = ctk.CTkFrame(self, fg_color="transparent")
+        self.recentFrame.grid(row=7, column=0, padx=10, sticky="ew")
 
         self.track = None
         self.after(200, self.ensure_token)
